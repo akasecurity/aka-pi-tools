@@ -7,6 +7,7 @@ const isMcp = (tool) => tool.startsWith("mcp__");
 export default async function (pi) {
   // Kept, not thrown: Pi goes on without an extension that fails to load.
   let core, broken;
+  const kept = new Map(); // by the id of a call: the copies made before it
   try {
     core = await import("../lib/guard-core.js");
     if (typeof core.evaluateBash !== "function" || typeof core.evaluateMcpInput !== "function") throw new Error("it is incomplete");
@@ -14,7 +15,7 @@ export default async function (pi) {
     broken = e;
   }
 
-  pi.on("tool_call", async ({ toolName: tool, input }, ctx) => {
+  pi.on("tool_call", async ({ toolName: tool, toolCallId, input }, ctx) => {
     if (!isShell(tool) && !isMcp(tool)) return;
     if (broken) throw new Error(`${NAME} could not load its rules (${broken.message}), so this call is blocked`);
     if (isShell(tool) && typeof input?.command !== "string") throw new Error(`${NAME}: the shell call has no command to check, so it is blocked`);
@@ -26,9 +27,14 @@ export default async function (pi) {
     // No trufflehog is a normal install, not news on every command.
     const notices = decision.notices.filter((n) => n.reason !== "not-installed").map((n) => n.message);
     if (notices.length && ctx.hasUI) ctx.ui.notify(`${NAME}: ${notices.join("; ")}`, "warning");
+    // Work that git has not saved is copied before the command throws it away. The agent is told in the output.
+    let copies = [];
+    try { if (isShell(tool)) copies = core.keepUnsavedWork(input.command, ctx.cwd); } catch {} // no copy is no reason to block
+    if (kept.size > 100) kept.clear(); // of calls that never came back
+    if (copies.length) kept.set(toolCallId, copies.map((n) => `${NAME}: ${n.message}`));
   });
 
-  pi.on("tool_result", async ({ toolName: tool, content, structuredContent }, ctx) => {
+  pi.on("tool_result", async ({ toolName: tool, toolCallId, content, structuredContent }, ctx) => {
     if (broken || (!isShell(tool) && !isMcp(tool))) return;
     let count = 0;
     const cleaned = content.map((part) => {
@@ -39,6 +45,8 @@ export default async function (pi) {
     });
     const structured = core.redactValue(structuredContent);
     if (structured.truncatedScan && ctx.hasUI) ctx.ui.notify(`${NAME}: the output of ${tool} was too large to check for secrets in full`, "warning");
+    for (const note of kept.get(toolCallId) ?? []) { cleaned.push({ type: "text", text: note }); count++; }
+    kept.delete(toolCallId);
     // Both together: Pi drops the structured output when only `content` comes back.
     if (count + structured.count) return { content: cleaned, structuredContent: structured.value };
   });
