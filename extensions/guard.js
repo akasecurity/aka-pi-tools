@@ -34,16 +34,19 @@ export default async function (pi) {
     if (copies.length) kept.set(toolCallId, copies.map((n) => `${NAME}: ${n.message}`));
   });
 
-  pi.on("tool_result", async ({ toolName: tool, toolCallId, content, structuredContent }, ctx) => {
-    if (broken || (!isShell(tool) && !isMcp(tool))) return;
+  // Every tool: a secret met by accident is as likely in a file or a search as in the output of a command.
+  pi.on("tool_result", async ({ toolName: tool, toolCallId, input, content, structuredContent }, ctx) => {
+    if (broken) return;
+    // No note for a value that the model wrote itself, or beside an image, which nobody looked into.
+    const options = { note: (content ?? []).every((part) => part.type === "text"), input };
+    const structured = core.redactValue(structuredContent, undefined, options);
     let count = 0;
-    const cleaned = content.map((part) => {
+    const cleaned = (content ?? []).map((part) => {
       if (part.type !== "text") return part;
-      const r = core.redactText(part.text);
+      const r = core.redactText(part.text, undefined, { ...options, note: options.note && !structured.truncatedScan });
       count += r.count;
       return r.count ? { ...part, text: r.text } : part;
     });
-    const structured = core.redactValue(structuredContent);
     if (structured.truncatedScan && ctx.hasUI) ctx.ui.notify(`${NAME}: the output of ${tool} was too large to check for secrets in full`, "warning");
     for (const note of kept.get(toolCallId) ?? []) { cleaned.push({ type: "text", text: note }); count++; }
     kept.delete(toolCallId);
