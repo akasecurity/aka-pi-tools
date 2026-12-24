@@ -1,6 +1,6 @@
 # aka-pi-tools
 
-Guards for the [Pi coding agent](https://pi.dev). Not released yet.
+Guards for the [Pi coding agent](https://pi.dev).
 
 The AKA tool kits are siblings of each other, one for each coding agent. The others are for
 [Claude Code](https://github.com/akasecurity/aka-claude-tools),
@@ -73,8 +73,8 @@ A copy keeps the content of a file byte for byte, not exact permissions such as 
 - A download that is run in another way than through a pipe into a shell: `bash -c "$(curl …)"`, `bash <(curl …)`,
   `curl … | python3`, or a file that is saved first and run then.
 - A key or token in a command with another program, such as `ssh`, `gh`, `git push` or `http`.
-- In output, secrets of other kinds than these: keys and tokens of Anthropic, AWS, GitHub, OpenAI (project keys), Slack and
-  Stripe, webhook secrets, and private keys.
+- In output, secrets of other kinds than these: keys and tokens of Anthropic, AWS, GitHub, GitLab, Google (API
+  keys), npm, OpenAI (project keys), Slack and Stripe, webhook secrets, and private keys.
 - What Pi writes with its own file tools, a shell startup file included.
 - Output that is too deeply nested to check in full. It is passed on, with a warning.
 - Commands you type yourself with `!`, and PowerShell commands.
