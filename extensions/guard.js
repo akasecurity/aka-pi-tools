@@ -38,7 +38,7 @@ export default async function (pi) {
   pi.on("tool_result", async ({ toolName: tool, toolCallId, input, content, structuredContent }, ctx) => {
     if (broken) return;
     // No note for a value that the model wrote itself, or beside an image, which nobody looked into.
-    const options = { note: (content ?? []).every((part) => part.type === "text"), input };
+    const options = { note: (content ?? []).every((part) => part.type === "text"), input, maxChars: Infinity };
     const structured = core.redactValue(structuredContent, undefined, options);
     let count = 0;
     const cleaned = (content ?? []).map((part) => {
@@ -47,7 +47,7 @@ export default async function (pi) {
       count += r.count;
       return r.count ? { ...part, text: r.text } : part;
     });
-    if (structured.truncatedScan && ctx.hasUI) ctx.ui.notify(`${NAME}: the output of ${tool} was too large to check for secrets in full`, "warning");
+    if (structured.truncatedScan && ctx.hasUI) ctx.ui.notify(`${NAME}: the output of ${tool} was nested too deeply to check for secrets in full`, "warning");
     for (const note of kept.get(toolCallId) ?? []) { cleaned.push({ type: "text", text: note }); count++; }
     kept.delete(toolCallId);
     // Both together: Pi drops the structured output when only `content` comes back.
