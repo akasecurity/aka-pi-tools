@@ -1,0 +1,13 @@
+{
+  "name": "aka-pi-tools",
+  "version": "0.1.0",
+  "description": "Guards for the Pi coding agent: stops secrets in tool calls and downloads piped into a shell",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": "github:akasecurity/aka-pi-tools",
+  "keywords": ["pi-package"],
+  "files": ["extensions", "lib"],
+  "pi": { "extensions": ["./extensions/guard.js"] },
+  "scripts": { "test": "node --test 'tests/*.test.mjs'" }
+}

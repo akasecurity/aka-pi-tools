@@ -1,0 +1,61 @@
+# aka-pi-tools
+
+Guards for the [Pi coding agent](https://pi.dev). Not released yet.
+
+The AKA tool kits are siblings of each other, one for each coding agent. The others are for
+[Claude Code](https://github.com/akasecurity/aka-claude-tools),
+[Codex](https://github.com/akasecurity/aka-codex-tools),
+[OpenCode](https://github.com/akasecurity/aka-opencode-tools) and
+[Antigravity](https://github.com/akasecurity/aka-agy-tools).
+
+Pi asks for no approval before a tool call and has no permission rules of its own. This package adds a few:
+
+| Before a call runs | After a call ran |
+|---|---|
+| Stops a download piped into a shell | Removes tokens and keys from the output of shell commands and MCP tools |
+| Stops a shell command that writes to a startup file of bash or zsh | |
+| Stops a known key or token in a command with `curl`, `wget`, `nc`, `ncat`, `socat` or `fetch`, or in MCP input | |
+
+It also covers the calls that a codemode script makes. If the guard cannot check a call, the call is blocked.
+With [trufflehog](https://github.com/trufflesecurity/trufflehog) installed it recognizes more kinds of secrets before a call.
+
+## Install
+
+```bash
+pi install git:github.com/akasecurity/aka-pi-tools
+```
+
+Then start a new Pi session and ask it to run `echo "echo hello" | bash`. The answer must say "aka-pi-tools blocked this
+call". Pi goes on without a package that it cannot find or load, so do this once after the install.
+
+Tried on Pi 1.0.0 and 1.11.0.
+
+## A message of your own is blocked?
+
+A longer text that you pass to a command (`mytool send <<'EOF' …`) is checked like a command, unless the command is
+known to only write, keep or print it. So a message that mentions `curl … | bash` is stopped. Name your tool in the
+environment of Pi: `export CT_TEXT_COMMANDS="mytool send, notes add"`.
+
+The text for a named command is no longer checked, so name only commands that never run what they read. Common shells
+and interpreters are ignored on the list. It counts for the command on its own, not in a loop, with its output in a
+pipe, or with a variable set in front of it.
+
+## What this does not stop
+
+- A download that is run in another way than through a pipe into a shell: `bash -c "$(curl …)"`, `bash <(curl …)`,
+  `curl … | python3`, or a file that is saved first and run then.
+- A key or token in a command with another program, such as `ssh`, `gh`, `git push` or `http`.
+- In output, secrets of other kinds than these: keys and tokens of Anthropic, AWS, GitHub, OpenAI (project keys), Slack and
+  Stripe, webhook secrets, and private keys.
+- What Pi writes with its own file tools, a shell startup file included.
+- Output that is too large or too deeply nested to check in full. It is passed on, with a warning.
+- Commands you type yourself with `!`, and PowerShell commands.
+- Secrets in files that Pi reads or writes, or in what you type into the prompt.
+- Tools that other Pi packages add, unless they come from an MCP server.
+- Secrets of a kind it does not know, and commands that hide what they do. It is a guardrail, not a sandbox: for that,
+  [run Pi in a container](https://pi.dev/docs/latest/containerization).
+
+## Development
+
+`npm test`. The rules come from guard-core, copied to `lib`; don't edit that copy.
+To change a rule, open an issue here.

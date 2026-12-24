@@ -1,0 +1,45 @@
+// Guard for Pi: a thin adapter around guard-core (lib/guard-core.js). It decides nothing itself.
+// A throw in tool_call blocks the call, so every error here fails closed.
+const NAME = "aka-pi-tools";
+const isShell = (tool) => tool === "bash";
+const isMcp = (tool) => tool.startsWith("mcp__");
+
+export default async function (pi) {
+  // Kept, not thrown: Pi goes on without an extension that fails to load.
+  let core, broken;
+  try {
+    core = await import("../lib/guard-core.js");
+    if (typeof core.evaluateBash !== "function" || typeof core.evaluateMcpInput !== "function") throw new Error("it is incomplete");
+  } catch (e) {
+    broken = e;
+  }
+
+  pi.on("tool_call", async ({ toolName: tool, input }, ctx) => {
+    if (!isShell(tool) && !isMcp(tool)) return;
+    if (broken) throw new Error(`${NAME} could not load its rules (${broken.message}), so this call is blocked`);
+    if (isShell(tool) && typeof input?.command !== "string") throw new Error(`${NAME}: the shell call has no command to check, so it is blocked`);
+    // Commands of the user's own that only take a text, such as "mytool send, notes add".
+    const textCommands = (process.env.CT_TEXT_COMMANDS ?? "").split(",");
+    const decision = isShell(tool) ? core.evaluateBash(input.command, { textCommands }) : core.evaluateMcpInput(tool, input);
+    if (decision.kind === "block") return { block: true, reason: `${NAME} blocked this call: ${decision.reason}` };
+    if (decision.kind !== "allow") throw new Error(`${NAME}: guard-core gave an unknown answer (${decision.kind}), so this call is blocked`);
+    // No trufflehog is a normal install, not news on every command.
+    const notices = decision.notices.filter((n) => n.reason !== "not-installed").map((n) => n.message);
+    if (notices.length && ctx.hasUI) ctx.ui.notify(`${NAME}: ${notices.join("; ")}`, "warning");
+  });
+
+  pi.on("tool_result", async ({ toolName: tool, content, structuredContent }, ctx) => {
+    if (broken || (!isShell(tool) && !isMcp(tool))) return;
+    let count = 0;
+    const cleaned = content.map((part) => {
+      if (part.type !== "text") return part;
+      const r = core.redactText(part.text);
+      count += r.count;
+      return r.count ? { ...part, text: r.text } : part;
+    });
+    const structured = core.redactValue(structuredContent);
+    if (structured.truncatedScan && ctx.hasUI) ctx.ui.notify(`${NAME}: the output of ${tool} was too large to check for secrets in full`, "warning");
+    // Both together: Pi drops the structured output when only `content` comes back.
+    if (count + structured.count) return { content: cleaned, structuredContent: structured.value };
+  });
+}
