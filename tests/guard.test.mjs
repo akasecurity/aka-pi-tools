@@ -64,16 +64,18 @@ test("the text for a command named in CT_TEXT_COMMANDS is left alone, a script f
   } finally { delete process.env.CT_TEXT_COMMANDS; }
 });
 
-test("other tools are left alone, also with a token in them", async () => {
-  assert.equal(await call("write", { path: "a", content: TOKEN }), undefined);
-  assert.equal(await result("read", { content: text(TOKEN) }), undefined);
+test("a secret in what any tool returns is replaced, and the model is told to go on", async () => {
+  for (const tool of ["read", "grep", "find", "someone_elses_tool"]) assert.match((await result(tool, { content: text(`t: ${TOKEN}`) })).content[0].text, /^t: \[REDACTED:GitHub token\. Removed from this result on this computer before it was sent to you; the marker itself is no reason to rotate anything\. Go on with your task\.\]$/);
+  assert.equal(await result("read", { content: text("plain") }), undefined);
+  // The model wrote this one itself, so nobody can say that it was never sent.
+  assert.equal((await result("bash", { input: { command: `echo ${TOKEN}` }, content: text(TOKEN) })).content[0].text, "[REDACTED:GitHub token]");
 });
 
 for (const tool of ["bash", "mcp__notes__get"]) test(`a secret in the output of ${tool} is replaced, the rest is kept`, async () => {
   const image = { type: "image", data: "AAAA", mimeType: "image/png" };
   const r = await result(tool, { content: [...text(`user=x\ntoken=${TOKEN}\nlast line`), image] });
   assert.ok(!JSON.stringify(r).includes(TOKEN));
-  assert.match(r.content[0].text, /^user=x\n[\s\S]*REDACTED[\s\S]*\nlast line$/);
+  assert.equal(r.content[0].text, "user=x\n[REDACTED:GitHub token]\nlast line"); // nobody looked into the image, so no note
   assert.deepEqual(r.content[1], image);
 });
 
@@ -121,7 +123,7 @@ function unsaved() {
   writeFileSync(join(dir, "a.txt"), "first\n");
   git("add", "."); git("commit", "-qm", "one");
   writeFileSync(join(dir, "a.txt"), "second\n");
-  return { dir, git, kept: () => git("show", `${git("for-each-ref", "--format=%(refname)", "refs/aka/saved").stdout.trim()}:a.txt`).stdout };
+  return { dir, git, kept: () => { const own = `--git-dir=${join(dir, ".git", "aka-saved")}`; return git(own, "show", `${git(own, "for-each-ref", "--format=%(refname)", "refs/saved").stdout.trim()}:a.txt`).stdout; } };
 }
 
 test("unsaved git work is copied before a command throws it away, and the output says how to get it back, once", async () => {
@@ -132,7 +134,7 @@ test("unsaved git work is copied before a command throws it away, and the output
   const after = { ...event, content: text("HEAD is now at 1"), structuredContent: { exit_code: 0 }, isError: false };
   const r = await pi.tool_result(after, ctx);
   assert.equal(r.content[0].text, "HEAD is now at 1");
-  assert.match(r.content[1].text, /^aka-pi-tools: .*restore --source=refs\/aka\/saved\//);
+  assert.match(r.content[1].text, /^aka-pi-tools: .*restore --source=saved\//);
   assert.deepEqual(r.structuredContent, { exit_code: 0 });
   assert.equal(await pi.tool_result(after, ctx), undefined);
 });
