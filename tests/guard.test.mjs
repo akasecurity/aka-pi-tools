@@ -1,6 +1,7 @@
 // The extension as Pi loads it: the entry named in package.json, given an object with Pi's `on`. No Pi, no network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -110,4 +111,28 @@ for (const [name, js] of [["empty", "export const nothing = 1;\n"], ["broken", "
 test("the vendored guard-core is the one its lock names", () => {
   const lock = JSON.parse(readFileSync(join(repo, "lib/guard-core.lock.json"), "utf8"));
   assert.equal(createHash("sha256").update(readFileSync(join(repo, "lib/guard-core.js"))).digest("hex"), lock.sha256);
+});
+
+// A repo with a file whose change nobody saved in git.
+function unsaved() {
+  const dir = mkdtempSync(join(tmpdir(), "keep-"));
+  const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { cwd: dir, encoding: "utf8" });
+  git("init", "-q");
+  writeFileSync(join(dir, "a.txt"), "first\n");
+  git("add", "."); git("commit", "-qm", "one");
+  writeFileSync(join(dir, "a.txt"), "second\n");
+  return { dir, git, kept: () => git("show", `${git("for-each-ref", "--format=%(refname)", "refs/aka/saved").stdout.trim()}:a.txt`).stdout };
+}
+
+test("unsaved git work is copied before a command throws it away, and the output says how to get it back, once", async () => {
+  const { dir, kept } = unsaved();
+  const event = { toolName: "bash", toolCallId: "c1", input: { command: "git reset --hard" } };
+  assert.equal(await pi.tool_call(event, { ...ctx, cwd: dir }), undefined);
+  assert.equal(kept(), "second\n");
+  const after = { ...event, content: text("HEAD is now at 1"), structuredContent: { exit_code: 0 }, isError: false };
+  const r = await pi.tool_result(after, ctx);
+  assert.equal(r.content[0].text, "HEAD is now at 1");
+  assert.match(r.content[1].text, /^aka-pi-tools: .*restore --source=refs\/aka\/saved\//);
+  assert.deepEqual(r.structuredContent, { exit_code: 0 });
+  assert.equal(await pi.tool_result(after, ctx), undefined);
 });
