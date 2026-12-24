@@ -75,7 +75,7 @@ for (const tool of ["bash", "mcp__notes__get"]) test(`a secret in the output of 
   const image = { type: "image", data: "AAAA", mimeType: "image/png" };
   const r = await result(tool, { content: [...text(`user=x\ntoken=${TOKEN}\nlast line`), image] });
   assert.ok(!JSON.stringify(r).includes(TOKEN));
-  assert.equal(r.content[0].text, "user=x\n[REDACTED:GitHub token]\nlast line"); // nobody looked into the image, so no note
+  assert.equal(r.content[0].text, "user=x\ntoken=[REDACTED:GitHub token]\nlast line"); // nobody looked into the image, so no note
   assert.deepEqual(r.content[1], image);
 });
 
