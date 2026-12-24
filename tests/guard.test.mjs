@@ -91,12 +91,19 @@ test("clean output is not touched", async () => {
   assert.equal(await result("bash", { content: text("all good"), structuredContent: { output: "all good" } }), undefined);
 });
 
+test("a secret near the end of a very large structured output is replaced", async () => {
+  const output = `${"line\n".repeat(1_020_000)}${TOKEN}\nend`; // over 5,000,000 characters
+  const { structuredContent } = await result("mcp__a__b", { content: text("ok"), structuredContent: { output } });
+  assert.ok(!structuredContent.output.includes(TOKEN));
+  assert.match(structuredContent.output, /REDACTED[^\n]*\nend$/);
+});
+
 test("output too deep to check is passed on, with a warning to the user", async () => {
   let deep = "x";
   for (let i = 0; i < 5000; i++) deep = [deep];
   seen.length = 0;
   assert.equal(await result("mcp__a__b", { content: text("ok"), structuredContent: { deep } }), undefined);
-  assert.match(seen.join(), /too large/);
+  assert.match(seen.join(), /nested too deeply/);
 });
 
 // Pi blocks a call when its handler throws, so a guard that cannot check must throw, and must do so per call: if the

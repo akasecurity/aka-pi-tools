@@ -76,7 +76,7 @@ A copy keeps the content of a file byte for byte, not exact permissions such as 
 - In output, secrets of other kinds than these: keys and tokens of Anthropic, AWS, GitHub, OpenAI (project keys), Slack and
   Stripe, webhook secrets, and private keys.
 - What Pi writes with its own file tools, a shell startup file included.
-- Output that is too large or too deeply nested to check in full. It is passed on, with a warning.
+- Output that is too deeply nested to check in full. It is passed on, with a warning.
 - Commands you type yourself with `!`, and PowerShell commands.
 - Secrets in what you type or attach with `@`, in instruction files such as `AGENTS.md`, or in files that Pi writes.
 - What the model sends to tools that other Pi packages add, unless they come from an MCP server. Their results are cleaned.
